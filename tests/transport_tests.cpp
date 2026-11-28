@@ -171,6 +171,7 @@ std::string generation(const fixture::Cache& cache, int count) {
 }
 
 void model_prefix() {
+    require(generation(fixture::Cache{}, 0).empty(), "zero-step decode emitted a token");
     const auto short_prompt = fixture::prefill_cpu("one two");
     const auto full_prompt = fixture::prefill_cpu("one two three");
     require(short_prompt.payload_bytes() == sizeof(float) *
