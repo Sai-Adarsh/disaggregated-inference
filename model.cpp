@@ -115,6 +115,7 @@ Cache prefill_cpu(std::string_view prompt) {
 }
 
 void decode_cpu(Cache cache, int steps, const Emit& emit) {
+    if (steps <= 0) return;
     const auto capacity = cache.size() + steps - 1;
     reserve(cache, capacity);
     std::vector<float> scores;
