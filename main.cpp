@@ -305,11 +305,16 @@ Measurement local(std::string_view prompt, int steps, bool gpu) {
     return measured;
 }
 
+void flush_output() {
+    if (!std::cout.flush()) throw std::runtime_error("failed to write standard output");
+}
+
 void prefill(Stream::Kind transport, std::string_view address, int port,
              std::string_view prompt, int steps, bool gpu) {
     check_prompt(prompt);
     const auto measured = split(transport, address, port, prompt, steps, gpu, true);
     std::cout << '\n';
+    flush_output();
     std::cerr << "backend=" << (gpu ? "cuda" : "cpu")
               << " prompt_bytes=" << prompt.size() << " state_bytes=" << measured.payload_bytes
               << " prefill_ms=" << measured.prefill_ms << " connect_send_ms=" << measured.connect_send_ms
@@ -344,6 +349,7 @@ void compare(Stream::Kind transport, std::string_view address, int port,
         };
         print("monolithic", monolithic);
         print("split", disaggregated);
+        flush_output();
     }
     std::cerr << "parity=exact pairs=" << trials << " warmup_pairs=1 tokens_per_pair=" << steps << '\n';
 }
