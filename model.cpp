@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <stdexcept>
 
 namespace fixture {
 
@@ -116,7 +117,14 @@ Cache prefill_cpu(std::string_view prompt) {
 
 void decode_cpu(Cache cache, int steps, const Emit& emit) {
     if (steps <= 0) return;
-    const auto capacity = cache.size() + steps - 1;
+    const auto rows = cache.size();
+    const auto elements = rows * width;
+    for (const auto& layer : cache.attention) {
+        if (layer.keys.size() != elements || layer.values.size() != elements) {
+            throw std::invalid_argument("invalid KV cache layer sizes");
+        }
+    }
+    const auto capacity = rows + steps - 1;
     reserve(cache, capacity);
     std::vector<float> scores;
     scores.reserve(capacity);

@@ -190,6 +190,16 @@ void model_prefix() {
             "greedy generation was inconsistent");
 }
 
+void mismatched_cache_layout() {
+    auto cache = fixture::prefill_cpu("a");
+    cache.attention.back().values.pop_back();
+    bool emitted = false;
+    rejects<std::invalid_argument>([&] {
+        fixture::decode_cpu(cache, 1, [&](unsigned char) { emitted = true; });
+    }, "invalid KV cache layer sizes");
+    require(!emitted, "decode emitted a token from a malformed cache");
+}
+
 void tcp_transport() {
     std::uint16_t unused = 0;
     {
@@ -448,6 +458,7 @@ int main(int argc, char** argv) try {
     require(argc == 2, "provide the inference executable path");
     const TempDir temp;
     model_prefix();
+    mismatched_cache_layout();
     tcp_transport();
     tcp_write_after_reset();
 #ifdef __linux__
