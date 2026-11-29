@@ -405,6 +405,29 @@ void protocol(const char* exe, const std::filesystem::path& scratch) {
     expect_exit(once, 0, "decode_tokens=1");
 }
 
+#ifdef __linux__
+void reports_output_failure(const char* exe, const std::filesystem::path& scratch) {
+    Child server(exe, scratch, "output-worker",
+        {"serve-loop", "tcp", std::string(loopback), "0", "1", "cpu", "3"});
+    const auto port = std::to_string(server.port());
+
+    std::filesystem::create_symlink("/dev/full", scratch / "full-compare.out");
+    Child comparison(exe, scratch, "full-compare",
+        {"compare", "tcp", std::string(loopback), port, "x", "1", "1", "cpu"});
+    expect_exit(comparison, 1, "failed to write standard output");
+    require(comparison.stderr_text().find("parity=exact") == std::string::npos,
+            "comparison reported success after an output failure");
+
+    std::filesystem::create_symlink("/dev/full", scratch / "full-prefill.out");
+    Child prefill(exe, scratch, "full-prefill",
+        {"prefill", "tcp", std::string(loopback), port, "x", "1"});
+    expect_exit(prefill, 1, "failed to write standard output");
+    require(prefill.stderr_text().find("total_ms=") == std::string::npos,
+            "prefill reported success after an output failure");
+    expect_exit(server, 0, "decode_tokens=1");
+}
+#endif
+
 void parity_rejects(const char* exe, const std::filesystem::path& scratch) {
     auto listener = Stream::listen(tcp, loopback, 0);
     const auto port = std::to_string(listener.local_port());
@@ -466,6 +489,9 @@ int main(int argc, char** argv) try {
 #endif
     interrupted_transport();
     protocol(argv[1], temp.path);
+#ifdef __linux__
+    reports_output_failure(argv[1], temp.path);
+#endif
     parity_rejects(argv[1], temp.path);
     completion_required(argv[1], temp.path);
     return 0;
