@@ -2,7 +2,7 @@
 
 Run the commands from the repository root.
 
-Run prefill on one process and decode on another. The paired benchmark compares the split path with monolithic execution using the same prompt and backend.
+The prefill client sends model state to a separate decode worker over TCP or RDMA. The paired benchmark compares this split with an in-process run using the same prompt and backend.
 
 ## Run the TCP fixture
 
@@ -19,19 +19,19 @@ In a second terminal:
 ./build/split_inference prefill tcp 127.0.0.1 8123 "hello inference" 24
 ```
 
-`compare` drops one warmup pair, alternates run order, and writes two CSV rows per confirmed pair. It exits on the first mismatch.
+`compare` drops one warmup pair, alternates run order, and writes two CSV rows per confirmed pair. It exits on a token mismatch or a failed CSV write.
 
 ### Timing columns
 
-- `ttft_ms` and `total_ms` start at client prefill. In a split run, TTFT ends at the first token and total time ends at a valid completion record.
-- `connect_send_ms` covers connection setup, serialization, and the client send. The worker times receive and decode locally.
+- `ttft_ms` and `total_ms` start at client prefill. In a split run, time to first token ends when the client receives the first token. Total time ends when it receives a valid completion record.
+- `connect_send_ms` covers connection setup, serialization, and the client send. The worker records how long it spends receiving state and decoding.
 - Monolithic GPU execution reuses device-resident K/V. Split GPU execution stages the state in host memory.
 
 ### Worker limits
 
-`serve` accepts one request. `serve-loop` takes 1–64 worker threads and leaves excess connections in the transport backlog. TCP clients have a 30-second connection deadline. Both endpoints use a 30-second read and write idle timeout once connected. CUDA handlers share the default device stream.
+`serve` accepts one request. `serve-loop` takes 1–64 worker threads and leaves excess connections in the transport backlog. TCP clients have a 30-second connection deadline. After connecting, both TCP endpoints use a 30-second idle timeout for reads and writes. CUDA handlers share the default device stream.
 
-Pass a connection limit after the backend to bound a worker run. Port `0` requests a free port from the OS, which the worker logs. The worker drains accepted connections before exiting.
+Pass a connection limit after the backend to stop the worker after that many connections. Use port `0` to let the OS choose a free port. The worker logs the selected port and drains accepted connections before exiting.
 
 ### Recorded loopback run
 
@@ -57,7 +57,7 @@ The synthetic decoder uses deterministic, untrained weights. It has two attentio
 - **Model state** follows as network-order FP32 arrays containing both layers' K/V and the last hidden row. For a prompt of `T` bytes, the payload is `4 × (2 × 2 × T × 64 + 64)` bytes, plus the 12-byte header.
 - **Response** streams one byte per token. After decode, the worker sends the `DONE` marker and the emitted token count as two network-order 32-bit fields.
 
-Upgrade both workers together. Missing or invalid confirmation makes the client exit with an error, even after it has printed tokens.
+Upgrade the prefill client and decode worker together. The client exits with an error if the completion record is missing or invalid, even after printing tokens.
 
 ## Run the H100-to-L40 RDMA experiment
 
@@ -89,6 +89,7 @@ The suite starts TCP workers on ephemeral loopback ports.
 - Idle timeouts at both endpoints, interrupted syscalls, and broken-pipe errors after a peer reset.
 - Client rejection of missing, truncated, or invalid completion frames after a complete token stream.
 - Client timeout when the Linux accept queue is full.
+- Zero-step CPU decode, invalid cache shapes, and failed stdout writes on Linux.
 
 ### Coverage command
 
