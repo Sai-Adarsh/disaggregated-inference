@@ -2,11 +2,11 @@
 
 ## What it is
 
-A CPU demo runs prefill and decode in separate processes and streams generated tokens over TCP.
+A CPU demo splits prefill and decode across two processes. The client sends KV state over TCP, and the decode worker streams tokens back.
 
 ## How to run
 
-From the repo root, build and start the worker with CMake 3.21+ and a C++20 compiler.
+Use CMake 3.21+ and a C++20 compiler. From the repo root, build and start the decode worker.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -14,12 +14,12 @@ cmake --build build -j
 ./build/split_inference serve-loop tcp 127.0.0.1 8123 2
 ```
 
-From the repo root in a second terminal, send a prompt.
+Open a second terminal in the repo root and send a prompt.
 
 ```sh
 ./build/split_inference prefill tcp 127.0.0.1 8123 "hello inference" 24
 ```
 
-## Other things
+## Reference
 
 [Benchmarks, RDMA, and tests](docs/reference.md)
